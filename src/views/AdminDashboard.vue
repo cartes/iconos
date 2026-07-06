@@ -249,7 +249,13 @@
                                         </div>
                                     </td>
                                     <td class="p-4">
-                                        <div class="flex justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div class="flex justify-center items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <button @click="editUser(user)" class="p-2 text-primary-500 hover:bg-primary-500 hover:text-white rounded-lg border border-primary-500/20 transition-all" title="Editar usuario">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                                    <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                                </svg>
+                                            </button>
                                             <button @click="deleteUser(user)" v-if="user.email !== authStore.user?.email" class="p-2 text-red-500 hover:bg-red-500 hover:text-white rounded-lg border border-red-500/20 transition-all" title="Eliminar usuario">
                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
                                                     <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2M10 11v6M14 11v6" />
@@ -318,6 +324,37 @@
         </template>
     </BaseModal>
 
+    <BaseModal :show="showEditUserModal" title="Editar Usuario" @close="showEditUserModal = false">
+        <form id="editUserForm" @submit.prevent="updateUser" class="flex flex-col gap-4">
+            <BaseInput label="Nombre Completo" v-model="editingUser.nombre" placeholder="Juan Pérez" required />
+            <BaseInput label="Email" type="email" v-model="editingUser.email" disabled />
+            <BaseInput label="Nueva Contraseña (Opcional)" type="password" v-model="editingUser.nuevaClave" placeholder="Dejar en blanco para mantener" />
+
+            <div class="flex flex-col gap-1.5">
+                <label class="text-sm font-semibold text-slate-700 dark:text-slate-300">Rol</label>
+                <select v-model="editingUser.rol" class="w-full px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all">
+                    <option value="usuario">Usuario Estándar</option>
+                    <option value="editor">Editor</option>
+                    <option value="admin">Administrador</option>
+                </select>
+            </div>
+
+            <div class="flex flex-col gap-1.5" v-if="editingUser.rol === 'usuario' || editingUser.rol === 'editor'">
+                <label class="text-sm font-semibold text-slate-700 dark:text-slate-300">Empresa</label>
+                <select v-model="editingUser.empresaId" class="w-full px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all" required>
+                    <option value="" disabled>Selecciona una empresa</option>
+                    <option v-for="c in companies" :key="c.id" :value="c.id">
+                        {{ c.nombre }}
+                    </option>
+                </select>
+            </div>
+        </form>
+        <template #footer>
+            <BaseButton variant="secondary" @click="showEditUserModal = false">Cancelar</BaseButton>
+            <BaseButton form="editUserForm" type="submit" :loading="saving">Guardar Cambios</BaseButton>
+        </template>
+    </BaseModal>
+
     <PerfilSlideover :show="showPerfil" @close="showPerfil = false" />
   </div>
 </template>
@@ -367,6 +404,7 @@ const prevPage = () => {
 
 const showAddCompanyModal = ref(false);
 const showAddUserModal = ref(false);
+const showEditUserModal = ref(false);
 
 const newCompany = reactive({ nombre: '' });
 const newUser = reactive({
@@ -375,6 +413,13 @@ const newUser = reactive({
     clave: '',
     rol: 'usuario',
     empresaId: ''
+});
+const editingUser = reactive({
+    nombre: '',
+    email: '',
+    rol: 'usuario',
+    empresaId: '',
+    nuevaClave: ''
 });
 
 // Theme
@@ -478,6 +523,36 @@ const saveUser = async () => {
         fetchData();
     } else {
         alert(res.error);
+    }
+    saving.value = false;
+};
+
+const editUser = (user) => {
+    editingUser.nombre = user.nombre || '';
+    editingUser.email = user.email || '';
+    editingUser.rol = user.rol || 'usuario';
+    editingUser.empresaId = user.empresaId || '';
+    editingUser.nuevaClave = '';
+    showEditUserModal.value = true;
+};
+
+const updateUser = async () => {
+    saving.value = true;
+    const payload = {
+        nombre: editingUser.nombre,
+        rol: editingUser.rol,
+        empresaId: (editingUser.rol === 'usuario' || editingUser.rol === 'editor') ? (editingUser.empresaId || null) : null,
+    };
+    if (editingUser.nuevaClave) {
+        payload.nuevaClave = editingUser.nuevaClave;
+    }
+    
+    const res = await apiRequest(`usuarios/${editingUser.email}`, { method: 'PUT', data: payload });
+    if (res.success) {
+        showEditUserModal.value = false;
+        fetchData();
+    } else {
+        alert(res.error || 'Error al actualizar usuario');
     }
     saving.value = false;
 };
