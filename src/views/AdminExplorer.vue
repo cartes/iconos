@@ -120,12 +120,29 @@
                         </span>
                     </div>
 
-                    <BaseButton variant="primary" @click="showUpload = true">
-                        <svg class="w-4.5 h-4.5 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                            <path d="M12 5v14M5 12h14" />
-                        </svg>
-                        Agregar Icono
-                    </BaseButton>
+                    <div class="flex items-center gap-3">
+                        <button
+                            v-if="auth.user?.rol === 'admin'"
+                            @click="openCompanyReportModal"
+                            :disabled="loading"
+                            class="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white font-semibold px-4 py-2.5 rounded-xl text-sm shadow-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+                            title="Generar reporte de íconos de esta empresa"
+                        >
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="12" y1="18" x2="12" y2="12" />
+                                <polyline points="9 15 12 18 15 15" />
+                            </svg>
+                            Reporte
+                        </button>
+                        <BaseButton variant="primary" @click="showUpload = true">
+                            <svg class="w-4.5 h-4.5 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            Agregar Icono
+                        </BaseButton>
+                    </div>
                 </header>
 
                 <div v-if="loading" class="flex-1 flex flex-col items-center justify-center p-20 gap-4 text-slate-400">
@@ -254,6 +271,93 @@
             </template>
         </BaseModal>
 
+        <BaseModal :show="showCompanyReportModal" :title="`Reporte — ${companyName}`" @close="showCompanyReportModal = false">
+            <div v-if="companyReportData" class="flex flex-col gap-5">
+                <!-- Estadísticas principales -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-center">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Íconos</p>
+                        <p class="text-2xl font-bold text-primary-600 dark:text-primary-400 mt-1">{{ companyReportData.totalIconos.toLocaleString('es-CL') }}</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-center">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Carpetas</p>
+                        <p class="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{{ companyReportData.totalCarpetas }}</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-center">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Copias</p>
+                        <p class="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{{ companyReportData.totalClicks.toLocaleString('es-CL') }}</p>
+                    </div>
+                </div>
+
+                <!-- Formatos -->
+                <div v-if="companyReportData.porFormato.length" class="flex flex-wrap gap-2">
+                    <span
+                        v-for="fmt in companyReportData.porFormato"
+                        :key="fmt.formato"
+                        class="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800"
+                    >
+                        {{ fmt.formato }}: {{ fmt.cantidad }} ({{ fmt.porcentaje }}%)
+                    </span>
+                </div>
+
+                <!-- Desglose por carpeta -->
+                <div class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-50 dark:bg-slate-800 sticky top-0">
+                            <tr>
+                                <th class="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Carpeta</th>
+                                <th class="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-right">Íconos</th>
+                                <th class="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-right">Copias</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                            <tr v-for="c in companyReportData.porCarpeta" :key="c.carpetaId">
+                                <td class="px-4 py-2 font-medium text-slate-700 dark:text-slate-200">{{ c.carpetaNombre }}</td>
+                                <td class="px-4 py-2 text-right font-bold text-slate-800 dark:text-slate-100">{{ c.totalIconos.toLocaleString('es-CL') }}</td>
+                                <td class="px-4 py-2 text-right text-slate-600 dark:text-slate-300">{{ c.totalClicks.toLocaleString('es-CL') }}</td>
+                            </tr>
+                            <tr v-if="companyReportData.porCarpeta.length === 0">
+                                <td colspan="3" class="px-4 py-5 text-center text-slate-400 italic text-xs">Sin carpetas registradas</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                    La primera página/hoja incluye las estadísticas de íconos e imágenes, seguida del listado completo de los {{ companyReportData.totalIconos }} íconos subidos.
+                </p>
+            </div>
+
+            <template #footer>
+                <BaseButton variant="secondary" @click="showCompanyReportModal = false">Cerrar</BaseButton>
+                <button
+                    type="button"
+                    @click="downloadCompanyExcel"
+                    class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2 rounded-lg text-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+                >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="8" y1="13" x2="16" y2="13" />
+                        <line x1="8" y1="17" x2="16" y2="17" />
+                    </svg>
+                    Excel (.xlsx)
+                </button>
+                <button
+                    type="button"
+                    @click="downloadCompanyPdf"
+                    class="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-4 py-2 rounded-lg text-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+                >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <path d="M9 15h6" />
+                    </svg>
+                    PDF (.pdf)
+                </button>
+            </template>
+        </BaseModal>
+
         <!-- Tooltip -->
         <div v-if="tooltip.show" class="fixed pointer-events-none bg-slate-900/90 text-white text-[10px] font-bold px-2 py-1 rounded shadow-xl z-[9999] backdrop-blur transition-opacity duration-200" :style="tooltipStyle">
             {{ tooltip.text }}
@@ -279,6 +383,11 @@ import TopBar from '@/components/TopBar.vue';
 import BaseButton from '@/components/BaseButton.vue';
 import BaseInput from '@/components/BaseInput.vue';
 import BaseModal from '@/components/BaseModal.vue';
+import {
+    buildCompanyReportData,
+    exportCompanyReportToExcel,
+    exportCompanyReportToPdf
+} from '@/utils/reportExport';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -296,6 +405,23 @@ const toast = ref(null);
 
 const showAddFolder = ref(false);
 const showUpload = ref(false);
+const showCompanyReportModal = ref(false);
+const companyReportData = ref(null);
+
+const openCompanyReportModal = () => {
+    companyReportData.value = buildCompanyReportData(companyName, icons.value, folders.value);
+    showCompanyReportModal.value = true;
+};
+
+const downloadCompanyExcel = () => {
+    if (!companyReportData.value) return;
+    exportCompanyReportToExcel(companyReportData.value);
+};
+
+const downloadCompanyPdf = () => {
+    if (!companyReportData.value) return;
+    exportCompanyReportToPdf(companyReportData.value);
+};
 
 const folderForm = reactive({ nombre: '' });
 const iconForm = reactive({ nombre: '', carpetaId: '', url: '' });

@@ -38,16 +38,33 @@
       </header>
 
       <main class="p-5 md:p-8 flex-grow flex flex-col overflow-hidden">
-        <!-- Tabs -->
-        <div class="flex gap-4 mb-8 border-b border-slate-200 dark:border-slate-800 transition-colors">
-          <button v-for="tab in ['dashboard', 'empresas', 'usuarios']" :key="tab"
-            :class="['px-6 py-4 font-semibold text-sm transition-all border-b-2 capitalize flex items-center gap-2', 
-                    activeTab === tab ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400 bg-slate-50 dark:bg-slate-800/50 rounded-t-lg' : 'text-slate-400 border-transparent hover:text-primary-500 hover:bg-slate-50/50 dark:hover:bg-slate-800/30']"
-            @click="activeTab = tab">
-            <svg v-if="tab === 'dashboard'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-4" /></svg>
-            <svg v-if="tab === 'empresas'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2" ry="2" /><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M16 10h.01M8 10h.01M8 14h.01M12 14h.01M16 14h.01" /></svg>
-            <svg v-if="tab === 'usuarios'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 00-3-3.87" /><path d="M16 3.13a4 4 0 010 7.75" /></svg>
-            {{ tab }}
+        <!-- Tabs + Botón de Reporte -->
+        <div class="flex flex-wrap justify-between items-center gap-4 mb-8 border-b border-slate-200 dark:border-slate-800 transition-colors">
+          <div class="flex gap-2 sm:gap-4">
+            <button v-for="tab in ['dashboard', 'empresas', 'usuarios']" :key="tab"
+              :class="['px-4 sm:px-6 py-4 font-semibold text-sm transition-all border-b-2 capitalize flex items-center gap-2', 
+                      activeTab === tab ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400 bg-slate-50 dark:bg-slate-800/50 rounded-t-lg' : 'text-slate-400 border-transparent hover:text-primary-500 hover:bg-slate-50/50 dark:hover:bg-slate-800/30']"
+              @click="activeTab = tab">
+              <svg v-if="tab === 'dashboard'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-4" /></svg>
+              <svg v-if="tab === 'empresas'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2" ry="2" /><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M16 10h.01M8 10h.01M8 14h.01M12 14h.01M16 14h.01" /></svg>
+              <svg v-if="tab === 'usuarios'" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 00-3-3.87" /><path d="M16 3.13a4 4 0 010 7.75" /></svg>
+              {{ tab }}
+            </button>
+          </div>
+
+          <button
+            v-if="authStore.user?.rol === 'admin'"
+            @click="openReportModal"
+            :disabled="loading"
+            class="mb-2 sm:mb-0 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white font-semibold px-4 py-2 rounded-lg text-sm shadow-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="12" y1="18" x2="12" y2="12" />
+              <polyline points="9 15 12 18 15 15" />
+            </svg>
+            Reporte de Íconos
           </button>
         </div>
 
@@ -355,6 +372,93 @@
         </template>
     </BaseModal>
 
+    <BaseModal :show="showReportModal" title="Reporte de Íconos Subidos" @close="showReportModal = false">
+        <div v-if="loadingReport" class="flex flex-col items-center justify-center py-10 gap-3 text-slate-500 dark:text-slate-400">
+            <div class="w-8 h-8 border-4 border-primary-500/20 border-t-primary-500 rounded-full animate-spin"></div>
+            <p class="text-sm font-medium">Recopilando cantidad de íconos por empresa...</p>
+        </div>
+
+        <div v-else-if="reportError" class="p-4 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 text-sm">
+            {{ reportError }}
+        </div>
+
+        <div v-else-if="reportData" class="flex flex-col gap-5">
+            <!-- Resumen KPIs -->
+            <div class="grid grid-cols-3 gap-3">
+                <div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-center">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Íconos</p>
+                    <p class="text-2xl font-bold text-primary-600 dark:text-primary-400 mt-1">{{ reportData.totalIconos.toLocaleString('es-CL') }}</p>
+                </div>
+                <div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-center">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Empresas</p>
+                    <p class="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{{ reportData.totalEmpresas }}</p>
+                </div>
+                <div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-center">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Copias</p>
+                    <p class="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-1">{{ reportData.totalClicks.toLocaleString('es-CL') }}</p>
+                </div>
+            </div>
+
+            <!-- Desglose por empresa -->
+            <div class="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 dark:bg-slate-800 sticky top-0">
+                        <tr>
+                            <th class="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Empresa</th>
+                            <th class="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-right">Íconos</th>
+                            <th class="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-right">Copias</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tr v-for="item in reportData.empresas" :key="item.empresaId" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td class="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{{ item.empresaNombre }}</td>
+                            <td class="px-4 py-2.5 text-right font-bold text-slate-800 dark:text-slate-100">{{ item.totalIconos.toLocaleString('es-CL') }}</td>
+                            <td class="px-4 py-2.5 text-right text-slate-600 dark:text-slate-300">{{ item.totalClicks.toLocaleString('es-CL') }}</td>
+                        </tr>
+                        <tr v-if="reportData.empresas.length === 0">
+                            <td colspan="3" class="px-4 py-6 text-center text-slate-400 italic text-xs">No hay empresas registradas</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                El archivo Excel incluye una segunda hoja con el detalle completo de cada ícono.
+            </p>
+        </div>
+
+        <template #footer>
+            <BaseButton variant="secondary" @click="showReportModal = false">Cerrar</BaseButton>
+            <button
+                type="button"
+                @click="downloadExcelReport"
+                :disabled="loadingReport || !reportData"
+                class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold px-4 py-2 rounded-lg text-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+            >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="8" y1="13" x2="16" y2="13" />
+                    <line x1="8" y1="17" x2="16" y2="17" />
+                </svg>
+                Excel (.xlsx)
+            </button>
+            <button
+                type="button"
+                @click="downloadPdfReport"
+                :disabled="loadingReport || !reportData"
+                class="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold px-4 py-2 rounded-lg text-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+            >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <path d="M9 15h6" />
+                </svg>
+                PDF (.pdf)
+            </button>
+        </template>
+    </BaseModal>
+
     <PerfilSlideover :show="showPerfil" @close="showPerfil = false" />
   </div>
 </template>
@@ -370,6 +474,11 @@ import BaseModal from '@/components/BaseModal.vue';
 import DashboardMetrics from '@/components/DashboardMetrics.vue';
 import PerfilSlideover from '@/components/PerfilSlideover.vue';
 import { useAuthStore } from '@/stores/auth';
+import {
+    fetchIconReportData,
+    exportReportToExcel,
+    exportReportToPdf
+} from '@/utils/reportExport';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -405,6 +514,10 @@ const prevPage = () => {
 const showAddCompanyModal = ref(false);
 const showAddUserModal = ref(false);
 const showEditUserModal = ref(false);
+const showReportModal = ref(false);
+const loadingReport = ref(false);
+const reportError = ref('');
+const reportData = ref(null);
 
 const newCompany = reactive({ nombre: '' });
 const newUser = reactive({
@@ -582,6 +695,32 @@ const toggleDeletePermission = async (user, newValue) => {
         alert('Error de conexión');
         user.puedeEliminar = originalValue;
     }
+};
+
+const openReportModal = async () => {
+    showReportModal.value = true;
+    loadingReport.value = true;
+    reportError.value = '';
+    try {
+        reportData.value = await fetchIconReportData(companies.value);
+    } catch (error) {
+        console.error('Error generating icon report:', error);
+        reportError.value = 'No se pudo generar el reporte. Intenta nuevamente.';
+    } finally {
+        loadingReport.value = false;
+    }
+};
+
+const downloadExcelReport = () => {
+    if (!reportData.value) return;
+    const tenantTitle = authStore.tenantName || 'Panel Administrativo';
+    exportReportToExcel(reportData.value, tenantTitle);
+};
+
+const downloadPdfReport = () => {
+    if (!reportData.value) return;
+    const tenantTitle = authStore.tenantName || 'Panel Administrativo';
+    exportReportToPdf(reportData.value, tenantTitle);
 };
 
 const deleteUser = async (user) => {
