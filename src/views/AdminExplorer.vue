@@ -126,7 +126,7 @@
                             @click="openCompanyReportModal"
                             :disabled="loading"
                             class="bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white font-semibold px-4 py-2.5 rounded-xl text-sm shadow-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
-                            title="Generar reporte de íconos de esta empresa"
+                            :title="selectedFolderName ? `Generar reporte de la carpeta ${selectedFolderName}` : 'Generar reporte de íconos de esta empresa'"
                         >
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -134,7 +134,7 @@
                                 <line x1="12" y1="18" x2="12" y2="12" />
                                 <polyline points="9 15 12 18 15 15" />
                             </svg>
-                            Reporte
+                            <span class="max-w-[200px] truncate">{{ selectedFolderName ? `Reporte: ${selectedFolderName}` : 'Reporte' }}</span>
                         </button>
                         <BaseButton variant="primary" @click="showUpload = true">
                             <svg class="w-4.5 h-4.5 mr-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -271,7 +271,7 @@
             </template>
         </BaseModal>
 
-        <BaseModal :show="showCompanyReportModal" :title="`Reporte — ${companyName}`" @close="showCompanyReportModal = false">
+        <BaseModal :show="showCompanyReportModal" :title="`Reporte — ${companyName}${companyReportData?.carpetaFiltro ? ` / ${companyReportData.carpetaFiltro}` : ''}`" @close="showCompanyReportModal = false">
             <div v-if="companyReportData" class="flex flex-col gap-5">
                 <!-- Estadísticas principales -->
                 <div class="grid grid-cols-3 gap-3">
@@ -415,7 +415,7 @@ const companyReportData = ref(null);
 const generatingPdf = ref(false);
 
 const openCompanyReportModal = () => {
-    companyReportData.value = buildCompanyReportData(companyName, icons.value, folders.value);
+    companyReportData.value = buildCompanyReportData(companyName, icons.value, folders.value, selectedFolderId.value);
     showCompanyReportModal.value = true;
 };
 

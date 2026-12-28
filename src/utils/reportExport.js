@@ -261,7 +261,11 @@ const detectIconFormat = (icon) => {
 /**
  * Construye las estadísticas y listado completo de íconos para una sola empresa.
  */
-export function buildCompanyReportData(companyName, icons = [], folders = []) {
+export function buildCompanyReportData(companyName, allIcons = [], allFolders = [], folderId = null) {
+  // Si se indica carpeta, el reporte se limita solo a esa carpeta
+  const scopeFolder = folderId ? allFolders.find((f) => f.id === folderId) || null : null;
+  const folders = scopeFolder ? [scopeFolder] : allFolders;
+  const icons = scopeFolder ? allIcons.filter((i) => i.carpetaId === scopeFolder.id) : allIcons;
   const folderMap = new Map(folders.map((f) => [f.id, f.nombre]));
 
   const byFolderMap = new Map();
@@ -326,6 +330,7 @@ export function buildCompanyReportData(companyName, icons = [], folders = []) {
 
   return {
     empresaNombre: companyName || "Empresa",
+    carpetaFiltro: scopeFolder ? scopeFolder.nombre : null,
     fechaGeneracion: formatDateTime(),
     totalIconos: icons.length,
     totalCarpetas: folders.length,
@@ -356,6 +361,7 @@ export function exportCompanyReportToExcel(report) {
   const statsRows = [
     [`REPORTE DE ÍCONOS E IMÁGENES — ${report.empresaNombre.toUpperCase()}`],
     ["Empresa:", report.empresaNombre],
+    ...(report.carpetaFiltro ? [["Carpeta:", report.carpetaFiltro]] : []),
     ["Fecha de generación:", report.fechaGeneracion],
     [],
     ["RESUMEN GENERAL"],
@@ -406,7 +412,7 @@ export function exportCompanyReportToExcel(report) {
   ];
   XLSX.utils.book_append_sheet(wb, wsIcons, "Todos los Íconos");
 
-  XLSX.writeFile(wb, `reporte-${slugify(report.empresaNombre)}-${getFileDateStamp()}.xlsx`);
+  XLSX.writeFile(wb, `reporte-${slugify(report.empresaNombre)}${report.carpetaFiltro ? `-${slugify(report.carpetaFiltro)}` : ""}-${getFileDateStamp()}.xlsx`);
 }
 
 /**
@@ -543,7 +549,11 @@ export async function exportCompanyReportToPdf(report) {
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.text(`Empresa: ${report.empresaNombre}  •  Generado el ${report.fechaGeneracion}`, 14, 24);
+  doc.text(
+    `Empresa: ${report.empresaNombre}${report.carpetaFiltro ? `  •  Carpeta: ${report.carpetaFiltro}` : ""}  •  Generado el ${report.fechaGeneracion}`,
+    14,
+    24,
+  );
   doc.setFontSize(8.5);
   doc.text("Página 1: Estadísticas generales, distribución por formato y por carpeta", 14, 31);
 
@@ -662,7 +672,11 @@ export async function exportCompanyReportToPdf(report) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.5);
         doc.setTextColor(100, 116, 139);
-        doc.text(`Empresa: ${report.empresaNombre}`, marginX, 20);
+        doc.text(
+          `Empresa: ${report.empresaNombre}${report.carpetaFiltro ? `  •  Carpeta: ${report.carpetaFiltro}` : ""}`,
+          marginX,
+          20,
+        );
       }
     };
 
@@ -749,5 +763,5 @@ export async function exportCompanyReportToPdf(report) {
     );
   }
 
-  doc.save(`reporte-${slugify(report.empresaNombre)}-${getFileDateStamp()}.pdf`);
+  doc.save(`reporte-${slugify(report.empresaNombre)}${report.carpetaFiltro ? `-${slugify(report.carpetaFiltro)}` : ""}-${getFileDateStamp()}.pdf`);
 }
