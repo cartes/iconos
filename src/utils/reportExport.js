@@ -417,66 +417,77 @@ export function exportCompanyReportToExcel(report) {
   XLSX.writeFile(wb, `reporte-${slugify(report.empresaNombre)}-${getFileDateStamp()}.xlsx`);
 }
 
+const THUMB_MAX_SIZE = 320;
+const THUMB_TIMEOUT_MS = 15000;
+const THUMB_RETRIES = 2;
+const THUMB_CONCURRENCY = 6;
+
 /**
- * Carga una imagen remota como dataURL JPEG/PNG redimensionada para incrustar en jsPDF.
- * Devuelve null si falla o si el servidor bloquea CORS.
+ * Descarga la imagen como blob (cache: 'reload' evita reutilizar una respuesta
+ * cacheada sin cabeceras CORS por un <img> normal, causa típica de miniaturas vacías)
+ * y la reescala en un canvas. Un blob local no "ensucia" el canvas.
  */
-const loadImageAsDataUrl = (url, maxSize = 96, timeoutMs = 4000) => {
-  if (!url) return Promise.resolve(null);
+const fetchThumbnailOnce = async (url, maxSize) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), THUMB_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { mode: 'cors', cache: 'reload', signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
 
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-
-    const timer = setTimeout(() => {
-      img.src = '';
-      resolve(null);
-    }, timeoutMs);
-
-    img.onload = () => {
-      clearTimeout(timer);
-      try {
-        const w = img.naturalWidth || maxSize;
-        const h = img.naturalHeight || maxSize;
-        const scale = Math.min(maxSize / w, maxSize / h, 1);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(w * scale));
-        canvas.height = Math.max(1, Math.round(h * scale));
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve({
-          dataUrl: canvas.toDataURL('image/jpeg', 0.8),
-          width: canvas.width,
-          height: canvas.height,
-        });
-      } catch {
-        resolve(null);
-      }
-    };
-
-    img.onerror = () => {
-      clearTimeout(timer);
-      resolve(null);
-    };
-
-    img.src = url;
-  });
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const scale = Math.min(maxSize / bitmap.width, maxSize / bitmap.height, 1);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      return { dataUrl: canvas.toDataURL('image/jpeg', 0.85), width, height };
+    } finally {
+      bitmap.close?.();
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 /**
- * Precarga miniaturas en lotes para evitar saturar el navegador.
+ * Carga una miniatura con reintentos. Devuelve null si todos los intentos fallan.
  */
-const preloadThumbnails = async (icons, batchSize = 12) => {
-  const results = new Array(icons.length).fill(null);
-  for (let i = 0; i < icons.length; i += batchSize) {
-    const batch = icons.slice(i, i + batchSize);
-    const loaded = await Promise.all(batch.map((icon) => loadImageAsDataUrl(icon.url)));
-    for (let j = 0; j < loaded.length; j++) {
-      results[i + j] = loaded[j];
+const loadImageAsDataUrl = async (url, maxSize = THUMB_MAX_SIZE) => {
+  if (!url) return null;
+  for (let attempt = 0; attempt <= THUMB_RETRIES; attempt++) {
+    try {
+      return await fetchThumbnailOnce(url, maxSize);
+    } catch (error) {
+      if (attempt === THUMB_RETRIES) {
+        console.warn('[reportExport] No se pudo cargar la miniatura:', url, error);
+        return null;
+      }
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }
   }
+  return null;
+};
+
+/**
+ * Precarga miniaturas con un pool de concurrencia limitada.
+ */
+const preloadThumbnails = async (icons, concurrency = THUMB_CONCURRENCY) => {
+  const results = new Array(icons.length).fill(null);
+  let next = 0;
+  const worker = async () => {
+    while (next < icons.length) {
+      const i = next++;
+      results[i] = await loadImageAsDataUrl(icons[i].url);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, icons.length) }, worker));
   return results;
 };
 
