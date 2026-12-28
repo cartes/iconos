@@ -418,13 +418,80 @@ export function exportCompanyReportToExcel(report) {
 }
 
 /**
+ * Carga una imagen remota como dataURL JPEG/PNG redimensionada para incrustar en jsPDF.
+ * Devuelve null si falla o si el servidor bloquea CORS.
+ */
+const loadImageAsDataUrl = (url, maxSize = 96, timeoutMs = 4000) => {
+  if (!url) return Promise.resolve(null);
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+
+    const timer = setTimeout(() => {
+      img.src = '';
+      resolve(null);
+    }, timeoutMs);
+
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const w = img.naturalWidth || maxSize;
+        const h = img.naturalHeight || maxSize;
+        const scale = Math.min(maxSize / w, maxSize / h, 1);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(w * scale));
+        canvas.height = Math.max(1, Math.round(h * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve({
+          dataUrl: canvas.toDataURL('image/jpeg', 0.8),
+          width: canvas.width,
+          height: canvas.height,
+        });
+      } catch {
+        resolve(null);
+      }
+    };
+
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+
+    img.src = url;
+  });
+};
+
+/**
+ * Precarga miniaturas en lotes para evitar saturar el navegador.
+ */
+const preloadThumbnails = async (icons, batchSize = 12) => {
+  const results = new Array(icons.length).fill(null);
+  for (let i = 0; i < icons.length; i += batchSize) {
+    const batch = icons.slice(i, i + batchSize);
+    const loaded = await Promise.all(batch.map((icon) => loadImageAsDataUrl(icon.url)));
+    for (let j = 0; j < loaded.length; j++) {
+      results[i + j] = loaded[j];
+    }
+  }
+  return results;
+};
+
+/**
  * Exporta el reporte de una empresa a PDF (.pdf):
  * - Página 1: Estadísticas de íconos e imágenes (KPIs, por formato y por carpeta)
- * - Página 2 en adelante: Listado completo de todos los íconos subidos
+ * - Página 2 en adelante: Catálogo visual compacto en grilla (4 columnas x 6 filas) con miniaturas
  */
-export function exportCompanyReportToPdf(report) {
+export async function exportCompanyReportToPdf(report) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  // Precargar miniaturas en paralelo antes de dibujar
+  const thumbnails = await preloadThumbnails(report.iconos);
 
   // ── PÁGINA 1: ESTADÍSTICAS DE ÍCONOS E IMÁGENES ───────────────────
   doc.setFillColor(79, 70, 229);
@@ -433,7 +500,7 @@ export function exportCompanyReportToPdf(report) {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text(`Reporte de Íconos e Imágenes`, 14, 15);
+  doc.text('Reporte de Íconos e Imágenes', 14, 15);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
@@ -517,44 +584,105 @@ export function exportCompanyReportToPdf(report) {
     margin: { left: 14, right: 14 },
   });
 
-  // ── PÁGINA 2+: LISTADO COMPLETO DE TODOS LOS ÍCONOS SUBIDOS ───────
-  doc.addPage();
+  // ── PÁGINA 2+: CATÁLOGO VISUAL COMPACTO (4 cols x 6 filas = 24/pág) ──
+  if (report.iconos.length > 0) {
+    const marginX = 14;
+    const cols = 4;
+    const rowsPerPage = 6;
+    const gapX = 4;
+    const gapY = 4;
+    const usableW = pageWidth - marginX * 2;
+    const cellW = (usableW - gapX * (cols - 1)) / cols;
+    const cellH = 40;
+    const startYFirst = 26;
+    const startYNext = 20;
 
-  doc.setTextColor(30, 41, 59);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text(`Listado Completo de Íconos Subidos (${report.totalIconos})`, 14, 16);
+    const drawCatalogHeader = (isFirst) => {
+      doc.setTextColor(30, 41, 59);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text(
+        isFirst
+          ? `Catálogo de Íconos e Imágenes (${report.totalIconos})`
+          : `Catálogo de Íconos e Imágenes (cont.)`,
+        marginX,
+        14
+      );
+      if (isFirst) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Empresa: ${report.empresaNombre}`, marginX, 20);
+      }
+    };
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`Empresa: ${report.empresaNombre}`, 14, 22);
+    const itemsPerPage = cols * rowsPerPage;
 
-  autoTable(doc, {
-    startY: 27,
-    head: [['#', 'Etiqueta', 'Carpeta', 'Formato', 'Subido Por', 'Fecha', 'Copias']],
-    body: report.iconos.length
-      ? report.iconos.map((i) => [
-          i.index,
-          i.etiqueta,
-          i.carpetaNombre,
-          i.formato,
-          i.subidoPor,
-          i.fechaSubida,
-          i.clicks.toLocaleString('es-CL'),
-        ])
-      : [['—', 'No hay íconos subidos', '—', '—', '—', '—', '0']],
-    theme: 'striped',
-    headStyles: { fillColor: [79, 70, 229], textColor: 255, fontSize: 8, fontStyle: 'bold' },
-    bodyStyles: { fontSize: 7.5, textColor: [51, 65, 85] },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 10 },
-      3: { halign: 'center', cellWidth: 18 },
-      5: { halign: 'center', cellWidth: 20 },
-      6: { halign: 'right', cellWidth: 15 },
-    },
-    margin: { left: 14, right: 14 },
-  });
+    report.iconos.forEach((icon, idx) => {
+      const posInPage = idx % itemsPerPage;
+      if (posInPage === 0) {
+        doc.addPage();
+        drawCatalogHeader(idx === 0);
+      }
+
+      const col = posInPage % cols;
+      const row = Math.floor(posInPage / cols);
+      const baseY = idx < itemsPerPage ? startYFirst : startYNext;
+      const x = marginX + col * (cellW + gapX);
+      const y = baseY + row * (cellH + gapY);
+
+      // Tarjeta
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(x, y, cellW, cellH, 2, 2, 'FD');
+
+      // Área de imagen (centrada, manteniendo proporción)
+      const imgBoxX = x + 3;
+      const imgBoxY = y + 3;
+      const imgBoxW = cellW - 6;
+      const imgBoxH = 21;
+
+      const thumb = thumbnails[idx];
+      if (thumb) {
+        const ratio = Math.min(imgBoxW / thumb.width, imgBoxH / thumb.height);
+        const drawW = thumb.width * ratio;
+        const drawH = thumb.height * ratio;
+        const drawX = imgBoxX + (imgBoxW - drawW) / 2;
+        const drawY = imgBoxY + (imgBoxH - drawH) / 2;
+        try {
+          doc.addImage(thumb.dataUrl, 'JPEG', drawX, drawY, drawW, drawH);
+        } catch {
+          // fallback silencioso
+        }
+      } else {
+        doc.setFillColor(241, 245, 249);
+        doc.roundedRect(imgBoxX, imgBoxY, imgBoxW, imgBoxH, 1.5, 1.5, 'F');
+        doc.setTextColor(148, 163, 184);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.text(icon.formato, x + cellW / 2, imgBoxY + imgBoxH / 2 + 2.5, { align: 'center' });
+      }
+
+      // Etiqueta (truncada a 1 línea)
+      doc.setTextColor(30, 41, 59);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      const labelText = doc.splitTextToSize(icon.etiqueta, cellW - 5)[0] || 'Sin etiqueta';
+      doc.text(labelText, x + 2.5, y + 29.5);
+
+      // Carpeta (truncada a 1 línea)
+      doc.setTextColor(100, 116, 139);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.3);
+      const folderText = doc.splitTextToSize(icon.carpetaNombre, cellW - 5)[0] || '';
+      doc.text(folderText, x + 2.5, y + 34);
+
+      // Formato y copias en la línea inferior
+      doc.setTextColor(148, 163, 184);
+      doc.setFontSize(6);
+      doc.text(`${icon.formato} • ${icon.clicks} copias`, x + 2.5, y + 38);
+    });
+  }
 
   // Numeración de páginas
   const pageCount = doc.internal.getNumberOfPages();
@@ -565,7 +693,7 @@ export function exportCompanyReportToPdf(report) {
     doc.text(
       `${report.empresaNombre}  •  Página ${i} de ${pageCount}`,
       pageWidth - 14,
-      doc.internal.pageSize.getHeight() - 8,
+      pageHeight - 8,
       { align: 'right' }
     );
   }

@@ -346,14 +346,19 @@
                 <button
                     type="button"
                     @click="downloadCompanyPdf"
-                    class="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-4 py-2 rounded-lg text-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+                    :disabled="generatingPdf"
+                    class="bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold px-4 py-2 rounded-lg text-sm transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
                 >
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <svg v-if="generatingPdf" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
+                        <path d="M12 2a10 10 0 0 1 10 10" />
+                    </svg>
+                    <svg v-else class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                         <polyline points="14 2 14 8 20 8" />
                         <path d="M9 15h6" />
                     </svg>
-                    PDF (.pdf)
+                    {{ generatingPdf ? 'Generando PDF...' : 'PDF (.pdf)' }}
                 </button>
             </template>
         </BaseModal>
@@ -407,6 +412,7 @@ const showAddFolder = ref(false);
 const showUpload = ref(false);
 const showCompanyReportModal = ref(false);
 const companyReportData = ref(null);
+const generatingPdf = ref(false);
 
 const openCompanyReportModal = () => {
     companyReportData.value = buildCompanyReportData(companyName, icons.value, folders.value);
@@ -418,9 +424,14 @@ const downloadCompanyExcel = () => {
     exportCompanyReportToExcel(companyReportData.value);
 };
 
-const downloadCompanyPdf = () => {
-    if (!companyReportData.value) return;
-    exportCompanyReportToPdf(companyReportData.value);
+const downloadCompanyPdf = async () => {
+    if (!companyReportData.value || generatingPdf.value) return;
+    generatingPdf.value = true;
+    try {
+        await exportCompanyReportToPdf(companyReportData.value);
+    } finally {
+        generatingPdf.value = false;
+    }
 };
 
 const folderForm = reactive({ nombre: '' });
